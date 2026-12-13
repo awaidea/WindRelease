@@ -64,6 +64,6 @@ CREATE INDEX idx_comments_project ON comments (project_id, created_at);
 
 INSERT INTO settings (key, value) VALUES
   ('site_title', 'WindRelease'),
-  ('site_tagline', '项目发行目录与发行说明 —— 版本更新历史、下载资产与访客反馈，一站式发布中心。'),
+  ('site_tagline', '项目发行目录与发行说明'),
   ('announcement', ''),
   ('footer', 'Powered by WindRelease · Cloudflare Workers + D1');

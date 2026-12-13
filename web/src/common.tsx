@@ -75,7 +75,7 @@ export function GhUserChip({ session }: { session: Session | null }) {
   }
   if (!session?.github_enabled) {
     return (
-      <Tooltip relationship="description" content="站点未配置 GitHub OAuth App，访客评论暂不可用">
+      <Tooltip relationship="description" content="GitHub 登录">
         <span className="gh-chip">
           <InfoRegular /> GitHub
         </span>

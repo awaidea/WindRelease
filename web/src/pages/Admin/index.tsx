@@ -1,8 +1,6 @@
 // 管理后台壳：登录 + 侧栏导航
 import { useState } from 'react';
-import {
-  Button, Field, Input, Spinner, Text,
-} from '@fluentui/react-components';
+import { Button, Field, Input, Spinner } from '@fluentui/react-components';
 import {
   AppsListRegular, HomeRegular, HistoryRegular,
   PersonRegular, SettingsRegular, CommentMultipleRegular, SignOutRegular,
@@ -37,10 +35,7 @@ function Login({ onSuccess }: { onSuccess: () => void }) {
     <div className="login-card">
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
         <span className="logo-mark" style={{ width: 34, height: 34 }}>W</span>
-        <div>
-          <h2 style={{ margin: 0 }}>WindRelease 管理后台</h2>
-          <Text size={200} style={{ color: '#4d5866' }}>使用环境变量配置的邮箱与密码登录</Text>
-        </div>
+        <h2 style={{ margin: 0 }}>管理后台</h2>
       </div>
       <Field label="管理员邮箱">
         <Input value={email} onChange={(_e, d) => setEmail(d.value)} placeholder="admin@example.com" />

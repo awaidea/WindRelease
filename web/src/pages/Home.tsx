@@ -30,10 +30,10 @@ export function Home({ nav, cfg }: { nav: Route['nav']; session: unknown; cfg: {
         <section>
           <div className="sec-title"><CubeRegular /> 项目目录 <span className="muted">({list.length})</span></div>
           <div className="searchbar">
-            <Input contentBefore={<SearchRegular />} placeholder="搜索项目…" value={q} onChange={(_e, d) => setQ(d.value)} />
+            <Input content_before={<SearchRegular />} placeholder="搜索项目…" value={q} onChange={(_e, d) => setQ(d.value)} />
           </div>
           {loading && <div className="empty"><Spinner size="small" /></div>}
-          {!loading && list.length === 0 && <div className="empty">暂无项目，请在管理后台添加。</div>}
+          {!loading && list.length === 0 && <div className="empty">暂无项目</div>}
           <div className="pgrid">
             {list.map((p) => (
               <a className="pcard" key={p.id} href={`/project/${p.id}`} onClick={(e) => { e.preventDefault(); nav(`/project/${p.id}`); }}>

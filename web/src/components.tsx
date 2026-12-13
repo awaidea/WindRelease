@@ -1,4 +1,4 @@
-// 访客评论区（GitHub 身份）：列表 + 发布 + 本人/管理员删除
+// 访客评论区（GitHub 身份）
 import { useState } from 'react';
 import { Avatar, Button, Spinner, Textarea } from '@fluentui/react-components';
 import { DeleteRegular } from '@fluentui/react-icons';
@@ -66,7 +66,7 @@ export function Comments({
           <Textarea
             value={text}
             onChange={(_e, d) => setText(d.value)}
-            placeholder="分享你的使用反馈、意见建议…"
+            placeholder="写下你的反馈…"
             resize="vertical"
             rows={3}
             maxLength={2000}
@@ -75,20 +75,19 @@ export function Comments({
             <Button appearance="primary" onClick={submit} disabled={busy || !text.trim()} icon={busy ? <Spinner size="tiny" /> : undefined}>
               发布反馈
             </Button>
-            <span className="muted">以 GitHub 账号 {session.user.login} 的身份发布</span>
           </div>
         </>
       ) : session?.github_enabled ? (
         <div className="cardbox" style={{ padding: 14, background: '#fff' }}>
-          <Button appearance="primary" as="a" href={ghLoginUrl()}>使用 GitHub 登录后参与讨论</Button>
+          <Button appearance="primary" as="a" href={ghLoginUrl()}>GitHub 登录后评论</Button>
         </div>
       ) : (
-        <div className="empty">站点暂未配置 GitHub OAuth，访客评论功能不可用。</div>
+        <div className="empty">评论功能暂未开放。</div>
       )}
       {err && <p style={{ color: '#a4262c' }}>{err}</p>}
       <div style={sSty.list}>
         {loading && <Spinner size="tiny" label="加载评论…" />}
-        {!loading && comments.length === 0 && <div className="empty">还没有反馈，来抢沙发。</div>}
+        {!loading && comments.length === 0 && <div className="empty">暂无反馈。</div>}
         {comments.map((cm) => (
           <div className="cmt" key={cm.id}>
             <Avatar size={32} image={{ src: cm.gh_avatar }} name={cm.gh_login} />
