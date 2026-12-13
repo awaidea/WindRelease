@@ -1,0 +1,28 @@
+name = "windrelease"
+main = "src/index.ts"
+compatibility_date = "2026-06-01"
+
+# 生产自定义域（覆盖原 A 记录）
+routes = [{ pattern = "105072.xyz", custom_domain = true }]
+
+# 数据存储 / 站点配置：Cloudflare D1 (SQLite)
+[[d1_databases]]
+binding = "DB"
+database_name = "windrelease"
+database_id = "f8b97afe-3007-43c1-b18f-9d80ad9100fd"
+migrations_dir = "migrations"
+
+# 前端静态资源（Vite + Fluent UI 构建产物）
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+# API 与 OAuth 回调始终先进 Worker，其余走 SPA
+run_worker_first = ["/api/*", "/gh/*"]
+
+[observability]
+enabled = true
+
+# 秘密不入库不入版本库，通过 wrangler secret put 注入：
+#   ADMIN_EMAIL / ADMIN_PASSWORD / SESSION_SECRET / GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET
