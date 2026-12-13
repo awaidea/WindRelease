@@ -30,7 +30,7 @@ export function Home({ nav, cfg }: { nav: Route['nav']; session: unknown; cfg: {
         <section>
           <div className="sec-title"><CubeRegular /> 项目目录 <span className="muted">({list.length})</span></div>
           <div className="searchbar">
-            <Input content_before={<SearchRegular />} placeholder="搜索项目…" value={q} onChange={(_e, d) => setQ(d.value)} />
+            <Input contentBefore={<SearchRegular />} placeholder="搜索项目…" value={q} onChange={(_e, d) => setQ(d.value)} />
           </div>
           {loading && <div className="empty"><Spinner size="small" /></div>}
           {!loading && list.length === 0 && <div className="empty">暂无项目</div>}
