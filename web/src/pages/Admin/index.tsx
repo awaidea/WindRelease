@@ -33,7 +33,7 @@ function Login({ onSuccess }: { onSuccess: () => void }) {
   };
   return (
     <div className="login-card">
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+      <div className="login-head">
         <span className="logo-mark" style={{ width: 34, height: 34 }}>W</span>
         <h2 style={{ margin: 0 }}>管理后台</h2>
       </div>
@@ -59,7 +59,7 @@ const TABS = [
   { id: 'settings', label: '站点配置', icon: <SettingsRegular /> },
 ];
 
-export function AdminPage({ session, setSession }: { session: Session | null; setSession: (s: Session | null) => void }) {
+export function AdminPage({ session, setSession }: { session: Session | null; setSession: (s: Session | null) => void; nav?: (t: string) => void }) {
   const [tab, setTab] = useState('overview');
   if (session === null) return <div className="empty"><Spinner size="medium" label="加载中…" /></div>;
   if (!session.admin) {

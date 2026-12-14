@@ -1,0 +1,1 @@
+type Rel = { id: string; version: string; title: string; channel: string; published_at: string; assets: { label: string; url: string; note: string }[]; comment_count: number; notes?: string; author?: string; author_email?: string; author_avatar?: string; meta?: { label: string; value: string }[] };

@@ -4,12 +4,12 @@ import { Input, Spinner, Button } from '@fluentui/react-components';
 import { ArrowRightRegular, CubeRegular, ClockRegular, SearchRegular } from '@fluentui/react-icons';
 import { useApi } from '../api';
 import { fmtDate } from '../common';
-import type { Route } from '../App';
+import { HtmlBlock } from '../common';
 
 type PRow = { id: string; name: string; tagline: string; color: string; latest_version: string | null; release_count: number; updated_at: string };
 type RRow = { id: string; version: string; project_slug: string; project_name: string; published_at: string; channel: string };
 
-export function Home({ nav, cfg }: { nav: Route['nav']; session: unknown; cfg: { site: { site_title: string; site_tagline: string; announcement: string } } | null }) {
+export function Home({ nav, cfg }: { nav: (to: string, replace?: boolean) => void; cfg: { site: { site_title: string; site_tagline: string; announcement: string } } | null }) {
   const { data: pj, loading } = useApi<{ projects: PRow[] }>('/api/public/projects');
   const { data: rc } = useApi<{ releases: RRow[] }>('/api/public/recent?limit=8');
   const [q, setQ] = useState('');
@@ -23,7 +23,7 @@ export function Home({ nav, cfg }: { nav: Route['nav']; session: unknown; cfg: {
       <section className="hero">
         <h1>{cfg?.site?.site_title || 'WindRelease'}</h1>
         <p>{cfg?.site?.site_tagline || '项目发行目录与发行说明'}</p>
-        {cfg?.site?.announcement && <div className="notice">📢 {cfg.site.announcement}</div>}
+        {cfg?.site?.announcement && <div className="notice"><HtmlBlock source={cfg.site.announcement} /></div>}
       </section>
 
       <div className="home-grid">
