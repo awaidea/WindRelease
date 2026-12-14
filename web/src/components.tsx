@@ -1,9 +1,9 @@
-// 访客评论区（GitHub 身份）
+// 访客评论区（OAuth 身份）：列表 + 发布 + 本人/管理员删除；入口统一走 /login
 import { useState } from 'react';
 import { Avatar, Button, Spinner, Textarea } from '@fluentui/react-components';
 import { DeleteRegular } from '@fluentui/react-icons';
 import { api, useApi, type Session } from './api';
-import { fmtDate, ghLoginUrl } from './common';
+import { fmtDate, loginReturnUrl } from './common';
 
 type Comment = {
   id: string;
@@ -77,12 +77,12 @@ export function Comments({
             </Button>
           </div>
         </>
-      ) : session?.github_enabled ? (
-        <div className="cardbox" style={{ padding: 14, background: '#fff' }}>
-          <Button appearance="primary" as="a" href={ghLoginUrl()}>GitHub 登录后评论</Button>
-        </div>
       ) : (
-        <div className="empty">评论功能暂未开放。</div>
+        <div className="cardbox" style={{ padding: 14, background: '#fff' }}>
+          <Button appearance="primary" as="a" href={loginReturnUrl()}>
+            {session?.oauth_name || 'GitHub'} 登录后评论
+          </Button>
+        </div>
       )}
       {err && <p style={{ color: '#a4262c' }}>{err}</p>}
       <div style={sSty.list}>
