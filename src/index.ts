@@ -6,6 +6,7 @@ import type { Env } from './types';
 import { authRoutes, ghRoutes } from './auth-routes';
 import { adminRoutes } from './admin';
 import { publicRoutes } from './public';
+import { setupRoutes } from './setup';
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -15,6 +16,7 @@ app.use('/api/*', async (c, next) => {
   if (v && v.includes('application/json')) c.res.headers.set('Cache-Control', 'no-store');
 });
 
+app.route('/api/setup', setupRoutes);
 app.route('/api/auth', authRoutes);
 app.route('/api/admin', adminRoutes);
 app.route('/api/public', publicRoutes);

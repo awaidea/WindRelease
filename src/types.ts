@@ -15,6 +15,7 @@ export type GhUser = {
   login: string;
   name: string;
   avatar: string;
+  provider?: string;
 };
 
 export type AdminSession = {
