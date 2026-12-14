@@ -1,33 +1,52 @@
-// 公开 API：站点配置、项目目录、发行历史、资产、访客评论/反馈
+// 公开 API：站点配置、项目目录、发行历史(发行者/自定义项/资产)、访客评论
 import { Hono } from 'hono';
 import type { Env } from './types';
 import { ghUser, isAdmin } from './auth';
 import { isUrl, newId, nowIso, str } from './util';
+import { gravatarUrl, mirrorAvatar } from './avatar';
+import { oauth, settings } from './store';
 
 export const publicRoutes = new Hono<{ Bindings: Env }>();
 
-const DEFAULT_SITE = {
-  site_title: 'WindRelease',
-  site_tagline: '项目发行目录与发行说明',
-  announcement: '',
-  footer: '',
-};
+const releaseCols = `r.id, r.project_id, r.version, r.title, r.channel, r.published_at, r.author, r.author_email, r.meta, r.created_at, r.updated_at, r.hidden`;
 
-async function getSettings(env: Env): Promise<Record<string, string>> {
-  const r = await env.DB.prepare('SELECT key, value FROM settings').all<{ key: string; value: string }>();
-  const out: Record<string, string> = { ...DEFAULT_SITE };
-  for (const row of r.results ?? []) out[row.key] = row.value;
-  return out;
+function parseMeta(v: unknown): { label: string; value: string }[] {
+  try {
+    const m = JSON.parse(String(v || '[]'));
+    return Array.isArray(m)
+      ? m.filter((x) => x && typeof x.label === 'string').map((x) => ({ label: x.label, value: String(x.value ?? '') })).slice(0, 30)
+      : [];
+  } catch {
+    return [];
+  }
 }
 
-const releaseCols = `r.id, r.project_id, r.version, r.title, r.channel, r.published_at, r.created_at, r.updated_at, r.hidden`;
+async function buildRelease(r: Record<string, unknown>, s: Record<string, string>) {
+  const email = String(r.author_email || '') || (s.admin_email ?? '').toLowerCase();
+  const author = String(r.author || '') || String(r.author_email || '') || s.admin_email || '';
+  return {
+    ...r,
+    meta: parseMeta(r.meta),
+    author,
+    author_avatar: email ? gravatarUrl(email, s) : '',
+  };
+}
 
 publicRoutes.get('/config', async (c) => {
-  const site = await getSettings(c.env);
+  const s = await settings(c.env);
+  const oa = await oauth(c.env);
   return c.json({
-    site,
-    github_enabled: Boolean(c.env.GITHUB_CLIENT_ID && c.env.GITHUB_CLIENT_SECRET),
-    admin_configured: Boolean(c.env.ADMIN_EMAIL && c.env.ADMIN_PASSWORD),
+    site: {
+      site_title: s.site_title || 'WindRelease',
+      site_tagline: s.site_tagline || '项目发行目录与发行说明',
+      announcement: s.announcement || '',
+      footer: s.footer || '',
+      site_icon: s.site_icon || '',
+      site_desc: s.site_desc || '',
+    },
+    oauth: oa ? { enabled: true, name: oa.name } : { enabled: false, name: 'GitHub' },
+    github_enabled: Boolean(oa), // 兼容旧字段
+    admin_configured: true,
   });
 });
 
@@ -55,43 +74,43 @@ publicRoutes.get('/projects/:slug', async (c) => {
        ORDER BY datetime(r.published_at) DESC, r.rowid DESC`,
     )
       .bind(slug)
-      .all<{ id: string }>()
+      .all<Record<string, unknown>>()
   ).results ?? [];
 
-  const assetRows = releases.length
+  const s = await settings(c.env);
+  const ids = releases.map((r) => r.id as string);
+  const assetRows = ids.length
     ? (
         await c.env.DB.prepare(
-          `SELECT release_id, label, url, note FROM release_assets
-           WHERE release_id IN (${releases.map(() => '?').join(',')}) ORDER BY rowid`,
+          `SELECT release_id, label, url, note FROM release_assets WHERE release_id IN (${ids.map(() => '?').join(',')}) ORDER BY rowid`,
         )
-          .bind(...releases.map((r) => r.id))
+          .bind(...ids)
           .all<{ release_id: string; label: string; url: string; note: string }>()
       ).results ?? []
     : [];
 
-  const withAssets = releases.map((r) => ({
-    ...r,
-    assets: assetRows.filter((a) => a.release_id === r.id),
-  }));
+  const withAssets = await Promise.all(
+    releases.map(async (r) => ({ ...(await buildRelease(r, s)), assets: assetRows.filter((a) => a.release_id === r.id) })),
+  );
   return c.json({ project, releases: withAssets });
 });
 
 publicRoutes.get('/releases/:id', async (c) => {
   const id = str(c.req.param('id'), 60);
-  const release = await c.env.DB.prepare(`SELECT ${releaseCols}, r.notes FROM releases r WHERE r.id = ? AND r.hidden = 0`)
+  const release = (await c.env.DB
+    .prepare(`SELECT ${releaseCols}, r.notes FROM releases r WHERE r.id = ? AND r.hidden = 0`)
     .bind(id)
-    .first();
+    .first<Record<string, unknown>>())!;
   if (!release) return c.json({ error: '版本不存在' }, 404);
   const assets = (
-    await c.env.DB.prepare('SELECT id, label, url, note FROM release_assets WHERE release_id = ? ORDER BY rowid')
-      .bind(id)
-      .all()
+    await c.env.DB.prepare('SELECT id, label, url, note FROM release_assets WHERE release_id = ? ORDER BY rowid').bind(id).all()
   ).results ?? [];
   const project = await c.env.DB
     .prepare('SELECT id, name, tagline, color, repo, homepage, docs, links_label FROM projects WHERE id = ?')
     .bind(release.project_id as string)
     .first();
-  return c.json({ release: { ...release, assets }, project });
+  const s = await settings(c.env);
+  return c.json({ release: { ...(await buildRelease(release, s)), assets }, project });
 });
 
 publicRoutes.get('/recent', async (c) => {
@@ -109,10 +128,11 @@ publicRoutes.get('/recent', async (c) => {
   return c.json({ releases });
 });
 
-// 评论/反馈：release 为空则是项目级反馈
+// ---- 评论/反馈 ----
 publicRoutes.get('/comments', async (c) => {
   const project = str(c.req.query('project'), 60);
   const release = c.req.query('release') || '';
+  const s = await settings(c.env);
   if (!project) return c.json({ comments: [] });
   const q = release
     ? c.env.DB.prepare(
@@ -123,13 +143,16 @@ publicRoutes.get('/comments', async (c) => {
         `SELECT id, gh_login, gh_name, gh_avatar, content, created_at FROM comments
          WHERE project_id = ? AND release_id IS NULL AND hidden = 0 ORDER BY datetime(created_at) ASC LIMIT 200`,
       ).bind(project);
-  const comments = (await q.all()).results ?? [];
+  const comments = ((await q.all<{ gh_avatar: string }>().then((x) => x.results)) ?? []).map((cm) => ({
+    ...cm,
+    gh_avatar: mirrorAvatar(cm.gh_avatar, s),
+  }));
   return c.json({ comments });
 });
 
 publicRoutes.post('/comments', async (c) => {
   const user = await ghUser(c);
-  if (!user) return c.json({ error: '请先使用 GitHub 登录' }, 401);
+  if (!user) return c.json({ error: '请先登录' }, 401);
   const body = await c.req.json().catch(() => ({} as Record<string, unknown>));
   const content = str(body.content, 2000);
   const projectId = str(body.project, 60);
@@ -139,14 +162,10 @@ publicRoutes.post('/comments', async (c) => {
   const project = await c.env.DB.prepare('SELECT id FROM projects WHERE id = ?').bind(projectId).first();
   if (!project) return c.json({ error: '项目不存在' }, 404);
   const rel = releaseId
-    ? await c.env.DB
-        .prepare('SELECT id FROM releases WHERE id = ? AND project_id = ? AND hidden = 0')
-        .bind(releaseId, projectId)
-        .first()
+    ? await c.env.DB.prepare('SELECT id FROM releases WHERE id = ? AND project_id = ? AND hidden = 0').bind(releaseId, projectId).first()
     : true;
   if (!rel) return c.json({ error: '版本不存在' }, 404);
 
-  // 轻量防刷：10 秒间隔 + 每日 30 条
   const last = await c.env.DB.prepare(
     `SELECT created_at, (SELECT COUNT(*) FROM comments WHERE gh_id = ? AND datetime(created_at) > datetime('now','-1 day')) AS day_count
      FROM comments WHERE gh_id = ? ORDER BY datetime(created_at) DESC LIMIT 1`,
@@ -154,8 +173,7 @@ publicRoutes.post('/comments', async (c) => {
     .bind(user.id, user.id)
     .first<{ created_at: string; day_count: number }>();
   if (last) {
-    if (Date.now() - Date.parse(last.created_at) < 10_000)
-      return c.json({ error: '发布太快，请稍等片刻' }, 429);
+    if (Date.now() - Date.parse(last.created_at) < 10_000) return c.json({ error: '发布太快，请稍等片刻' }, 429);
     if (last.day_count >= 30) return c.json({ error: '今日评论次数已达上限' }, 429);
   }
 
@@ -165,17 +183,7 @@ publicRoutes.post('/comments', async (c) => {
     `INSERT INTO comments (id, project_id, release_id, gh_id, gh_login, gh_name, gh_avatar, content, hidden, created_at)
      VALUES (?,?,?,?,?,?,?,?,0,?)`,
   )
-    .bind(
-      id,
-      projectId,
-      releaseId || null,
-      user.id,
-      user.login,
-      str(user.name, 80),
-      isUrl(user.avatar) ? user.avatar : '',
-      content,
-      created,
-    )
+    .bind(id, projectId, releaseId || null, user.id, user.login, str(user.name, 80), isUrl(user.avatar) ? user.avatar : '', content, created)
     .run();
   return c.json({ comment: { id, gh_login: user.login, gh_name: user.name, gh_avatar: user.avatar, content, created_at: created } });
 });

@@ -1,8 +1,9 @@
-// 管理 API（需管理员会话）：项目/版本/资产/评论/站点配置 CRUD
+// 管理 API（需管理员会话）：项目/版本(含发行者/自定义项)/资产/评论/站点配置/OAuth 凭证
 import { Hono } from 'hono';
 import type { Env } from './types';
 import { isAdmin } from './auth';
 import { isUrl, newId, nowIso, str } from './util';
+import { invalidateSettings, settings } from './store';
 
 export const adminRoutes = new Hono<{ Bindings: Env }>();
 
@@ -29,6 +30,19 @@ function projectBody(body: Record<string, unknown>) {
   };
 }
 
+// 自定义项：[{label,value}]，用于发行说明旁的补充信息（校验和、依赖、平台…）
+function metaList(v: unknown): string {
+  if (!Array.isArray(v)) return '[]';
+  const out = v
+    .map((x) => ({
+      label: str((x as Record<string, unknown>)?.label, 40),
+      value: str((x as Record<string, unknown>)?.value, 300),
+    }))
+    .filter((x) => x.label)
+    .slice(0, 30);
+  return JSON.stringify(out);
+}
+
 adminRoutes.get('/overview', async (c) => {
   const q = async (sql: string) => ((await c.env.DB.prepare(sql).first<{ n: number }>())?.n ?? 0);
   const [projects, releases, comments, pendingHidden] = await Promise.all([
@@ -44,7 +58,12 @@ adminRoutes.get('/overview', async (c) => {
        ORDER BY datetime(r.published_at) DESC LIMIT 6`,
     ).all()
   ).results ?? [];
-  return c.json({ stats: { projects, releases, comments, pendingHidden }, recent });
+  const s = await settings(c.env);
+  return c.json({
+    stats: { projects, releases, comments, pendingHidden },
+    recent,
+    admin_email: s.admin_email || c.env.ADMIN_EMAIL || '',
+  });
 });
 
 // ---- 项目 ----
@@ -97,9 +116,7 @@ adminRoutes.put('/projects/:id', async (c) => {
 adminRoutes.delete('/projects/:id', async (c) => {
   const id = str(c.req.param('id'), 60);
   await c.env.DB.batch([
-    c.env.DB.prepare(
-      `DELETE FROM release_assets WHERE release_id IN (SELECT id FROM releases WHERE project_id = ?)`,
-    ).bind(id),
+    c.env.DB.prepare(`DELETE FROM release_assets WHERE release_id IN (SELECT id FROM releases WHERE project_id = ?)`).bind(id),
     c.env.DB.prepare('DELETE FROM comments WHERE project_id = ?').bind(id),
     c.env.DB.prepare('DELETE FROM releases WHERE project_id = ?').bind(id),
     c.env.DB.prepare('DELETE FROM projects WHERE id = ?').bind(id),
@@ -124,7 +141,7 @@ adminRoutes.get('/projects/:id/releases', async (c) => {
   const id = str(c.req.param('id'), 60);
   const releases = (
     await c.env.DB.prepare(
-      `SELECT id, version, title, channel, notes, published_at, hidden, created_at,
+      `SELECT id, version, title, channel, notes, published_at, author, author_email, meta, hidden, created_at,
               (SELECT COUNT(*) FROM release_assets a WHERE a.release_id = r.id) AS asset_count
        FROM releases r WHERE project_id = ? ORDER BY datetime(published_at) DESC, rowid DESC LIMIT 200`,
     )
@@ -136,10 +153,7 @@ adminRoutes.get('/projects/:id/releases', async (c) => {
 
 adminRoutes.post('/projects/:id/releases', async (c) => {
   const projectId = str(c.req.param('id'), 60);
-  const project = await c.env.DB
-    .prepare('SELECT * FROM projects WHERE id = ?')
-    .bind(projectId)
-    .first<{ id: string; require_assets: number }>();
+  const project = await c.env.DB.prepare('SELECT * FROM projects WHERE id = ?').bind(projectId).first<{ id: string; require_assets: number }>();
   if (!project) return c.json({ error: '项目不存在' }, 404);
   const body = await c.req.json().catch(() => ({} as Record<string, unknown>));
   const version = str(body.version, 60);
@@ -147,10 +161,7 @@ adminRoutes.post('/projects/:id/releases', async (c) => {
   if (!version) return c.json({ error: '版本号必填' }, 400);
   if (project.require_assets && assets.length === 0)
     return c.json({ error: '该项目要求发行版本至少提供一个资产/资源链接' }, 400);
-  const dup = await c.env.DB
-    .prepare('SELECT 1 FROM releases WHERE project_id = ? AND version = ?')
-    .bind(projectId, version)
-    .first();
+  const dup = await c.env.DB.prepare('SELECT 1 FROM releases WHERE project_id = ? AND version = ?').bind(projectId, version).first();
   if (dup) return c.json({ error: '该版本号已存在（保留历史更新可修改旧版本）' }, 409);
   const id = newId();
   const t = nowIso();
@@ -158,8 +169,8 @@ adminRoutes.post('/projects/:id/releases', async (c) => {
   const channel = CHANNELS.includes(str(body.channel, 20)) ? str(body.channel, 20) : 'stable';
   await c.env.DB.batch([
     c.env.DB.prepare(
-      `INSERT INTO releases (id, project_id, version, title, channel, notes, published_at, hidden, created_at, updated_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO releases (id, project_id, version, title, channel, notes, published_at, author, author_email, meta, hidden, created_at, updated_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     ).bind(
       id,
       projectId,
@@ -168,18 +179,15 @@ adminRoutes.post('/projects/:id/releases', async (c) => {
       channel,
       str(body.notes, 50000),
       /^\d{4}-\d{2}-\d{2}/.test(published) ? published : t.slice(0, 10),
+      str(body.author, 60),
+      str(body.author_email, 120).toLowerCase(),
+      metaList(body.meta),
       body.hidden ? 1 : 0,
       t,
       t,
     ),
     ...assets.map((a) =>
-      c.env.DB.prepare('INSERT INTO release_assets (id, release_id, label, url, note) VALUES (?,?,?,?,?)').bind(
-        newId(),
-        id,
-        a.label,
-        a.url,
-        a.note,
-      ),
+      c.env.DB.prepare('INSERT INTO release_assets (id, release_id, label, url, note) VALUES (?,?,?,?,?)').bind(newId(), id, a.label, a.url, a.note),
     ),
   ]);
   return c.json({ ok: true, id });
@@ -191,10 +199,7 @@ adminRoutes.put('/releases/:id', async (c) => {
   if (!r) return c.json({ error: '版本不存在' }, 404);
   const body = await c.req.json().catch(() => ({} as Record<string, unknown>));
   const assets = assetList(body.assets);
-  const project = await c.env.DB
-    .prepare('SELECT require_assets FROM projects WHERE id = ?')
-    .bind(r.project_id as string)
-    .first<{ require_assets: number }>();
+  const project = await c.env.DB.prepare('SELECT require_assets FROM projects WHERE id = ?').bind(r.project_id as string).first<{ require_assets: number }>();
   if (project?.require_assets && assets.length === 0)
     return c.json({ error: '该项目要求发行版本至少提供一个资产/资源链接' }, 400);
   const version = str(body.version, 60) || (r.version as string);
@@ -202,26 +207,23 @@ adminRoutes.put('/releases/:id', async (c) => {
   const channel = CHANNELS.includes(str(body.channel, 20)) ? str(body.channel, 20) : (r.channel as string);
   await c.env.DB.batch([
     c.env.DB.prepare(
-      `UPDATE releases SET version=?, title=?, channel=?, notes=?, published_at=?, hidden=?, updated_at=? WHERE id=?`,
+      `UPDATE releases SET version=?, title=?, channel=?, notes=?, published_at=?, author=?, author_email=?, meta=?, hidden=?, updated_at=? WHERE id=?`,
     ).bind(
       version,
       body.title === undefined ? (r.title as string) : str(body.title, 120),
       channel,
       body.notes === undefined ? (r.notes as string) : str(body.notes, 50000),
       /^\d{4}-\d{2}-\d{2}/.test(published) ? published : (r.published_at as string),
+      body.author === undefined ? (r.author as string) : str(body.author, 60),
+      body.author_email === undefined ? (r.author_email as string) : str(body.author_email, 120).toLowerCase(),
+      body.meta === undefined ? (r.meta as string) || '[]' : metaList(body.meta),
       body.hidden === undefined ? (r.hidden as number) : body.hidden ? 1 : 0,
       nowIso(),
       id,
     ),
     c.env.DB.prepare('DELETE FROM release_assets WHERE release_id = ?').bind(id),
     ...assets.map((a) =>
-      c.env.DB.prepare('INSERT INTO release_assets (id, release_id, label, url, note) VALUES (?,?,?,?,?)').bind(
-        newId(),
-        id,
-        a.label,
-        a.url,
-        a.note,
-      ),
+      c.env.DB.prepare('INSERT INTO release_assets (id, release_id, label, url, note) VALUES (?,?,?,?,?)').bind(newId(), id, a.label, a.url, a.note),
     ),
   ]);
   return c.json({ ok: true });
@@ -276,22 +278,38 @@ adminRoutes.delete('/comments/:id', async (c) => {
   return c.json({ ok: true });
 });
 
-// ---- 站点配置 ----
-const SETTING_KEYS = ['site_title', 'site_tagline', 'announcement', 'footer'];
+// ---- 站点配置 / 外观 / OAuth 凭证（存 D1；敏感项只写不回显明文） ----
+const SETTING_KEYS = [
+  'site_title', 'site_tagline', 'announcement', 'footer',
+  'site_icon', 'site_desc',
+  'oauth_enabled', 'oauth_name', 'oauth_client_id', 'oauth_client_secret',
+  'oauth_authorize_url', 'oauth_token_url', 'oauth_userinfo_url', 'oauth_scope',
+  'oauth_id_field', 'oauth_login_field', 'oauth_name_field', 'oauth_avatar_field',
+  'gravatar_base', 'gravatar_default', 'avatar_mirror_prefix',
+];
+const SECRET_KEYS = new Set(['oauth_client_secret', 'secret_key']);
 
 adminRoutes.get('/settings', async (c) => {
-  const r = await c.env.DB.prepare('SELECT key, value FROM settings').all<{ key: string; value: string }>();
-  return c.json({ settings: Object.fromEntries((r.results ?? []).map((x) => [x.key, x.value])) });
+  const s = await settings(c.env, true);
+  const out: Record<string, string> = {};
+  for (const k of SETTING_KEYS) {
+    if (SECRET_KEYS.has(k)) out[k] = s[k] ? '••••••••' : '';
+    else out[k] = s[k] ?? '';
+  }
+  out.oauth_client_secret_set = s.oauth_client_secret ? '1' : '';
+  return c.json({ settings: out });
 });
 
 adminRoutes.put('/settings', async (c) => {
   const body = await c.req.json().catch(() => ({} as Record<string, unknown>));
-  const stmts = SETTING_KEYS.filter((k) => typeof body[k] === 'string').map((k) =>
-    c.env.DB.prepare('INSERT INTO settings (key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(
-      k,
-      str(body[k], k === 'site_title' ? 60 : 500),
-    ),
-  );
+  const cur = await settings(c.env, true);
+  const stmts = SETTING_KEYS.filter((k) => typeof body[k] === 'string').map((k) => {
+    let v = String(body[k]);
+    if (SECRET_KEYS.has(k) && v === '••••••••') v = cur[k] ?? '';
+    const max = k === 'oauth_client_secret' || k === 'oauth_client_id' ? 300 : k === 'site_desc' ? 300 : k === 'site_icon' ? 60000 : 500;
+    return c.env.DB.prepare('INSERT INTO settings (key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(k, str(v, max));
+  });
   if (stmts.length) await c.env.DB.batch(stmts);
+  invalidateSettings();
   return c.json({ ok: true });
 });
