@@ -122,12 +122,10 @@ table.tbl { width: 100%; border-collapse: collapse; background: #fff; border: 1p
 .form-row { display: flex; gap: 10px; }
 .form-row > * { flex: 1; }
 .asset-row { display: grid; grid-template-columns: 130px minmax(0, 1fr) 90px 34px; gap: 8px; align-items: center; }
+.meta-row { display: grid; grid-template-columns: 160px minmax(0, 1fr) 34px; gap: 8px; align-items: center; }
 
-.login-card { max-width: 420px; margin: 60px auto; background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 30px 32px; }
-.login-card h2 { margin: 4px 0 2px; }
 .empty { text-align: center; color: var(--ink-2); padding: 34px 10px; font-size: 14px; }
 .muted { color: var(--ink-2); font-size: 12.5px; }
-
 .linklike { background: none; border: none; color: var(--brand); cursor: pointer; font-size: 12.5px; padding: 0; }
 .fluentsel { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 14px; background: #fff; color: var(--ink); }
 .btn-danger { color: #a4262c !important; }
@@ -136,3 +134,27 @@ table.tbl { width: 100%; border-collapse: collapse; background: #fff; border: 1p
 .adminnav-item { display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 12px; border: none; border-radius: 8px; background: transparent; cursor: pointer; font-size: 14px; color: #4d5866; text-align: left; }
 .adminnav-item:hover { background: #eef4fc; }
 .adminnav-item.cur { background: #e5f0fc; color: #0f6cbd; font-weight: 600; }
+
+/* 登录 / 安装页面（修复排版崩塌的规整布局） */
+.logo-img { width: 26px; height: 26px; border-radius: 8px; object-fit: cover; background: transparent; }
+.login-card { max-width: 440px; margin: 44px auto; background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 26px 28px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 10px 30px rgba(15, 60, 120, 0.06); }
+.login-card.wide { max-width: 620px; }
+.login-card h2 { margin: 0; font-size: 20px; }
+.login-head { display: flex; align-items: center; gap: 10px; }
+.login-oauth { width: 100%; }
+.login-actions { display: flex; gap: 10px; align-items: center; }
+.login-foot { text-align: center; margin-top: 2px; }
+.login-foot a { color: var(--brand); }
+.toggler { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); }
+.muted.center { text-align: center; display: block; }
+.linklink { padding: 0 4px !important; height: auto !important; min-height: 0; }
+
+/* 发行者 / 自定义项 / HTML 块 */
+.author-row { display: flex; align-items: center; gap: 8px; margin: 8px 0 2px; color: var(--ink-2); font-size: 13px; }
+.author-row b { color: var(--ink); }
+.meta-chips { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 2px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: #fafbfd; border-radius: 8px; padding: 4px 10px; font-size: 12.5px; max-width: 100%; }
+.chip b { color: var(--ink-2); font-weight: 600; }
+.chip code { background: none; padding: 0; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 340px; }
+.htmlblock a { color: var(--brand); }
+.htmlblock img { max-width: 100%; }

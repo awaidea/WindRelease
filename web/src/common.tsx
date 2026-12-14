@@ -1,77 +1,93 @@
-// 轻量 JSON API 封装与常用 hooks
-import { useCallback, useEffect, useRef, useState } from 'react';
+// 公共组件与工具：Markdown/HTML 渲染、频道标签、时间格式化、顶栏身份入口
+import { useMemo } from 'react';
+import { marked } from 'marked';
+import { Avatar, Button, Tag, Tooltip } from '@fluentui/react-components';
+import { ArrowExportRegular } from '@fluentui/react-icons';
+import type { Session } from './api';
 
-export class ApiError extends Error {
-  status: number;
-  constructor(message: string, status: number) {
-    super(message);
-    this.status = status;
+export function Md({ text }: { text?: string }) {
+  const html = useMemo(() => (text ? (marked.parse(text, { breaks: true, gfm: true }) as string) : ''), [text]);
+  return <div className="md" dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+/** 页脚/公告等后台字段：支持直接写 HTML */
+export function HtmlBlock({ source, className }: { source?: string; className?: string }) {
+  if (!source) return null;
+  return <div className={className ?? 'htmlblock'} dangerouslySetInnerHTML={{ __html: source }} />;
+}
+
+const CHANNEL_LABELS: Record<string, string> = {
+  stable: '稳定版',
+  beta: 'Beta',
+  alpha: 'Alpha',
+  rc: 'RC',
+  lts: 'LTS',
+  nightly: 'Nightly',
+};
+const CHANNEL_COLORS: Record<string, 'informative' | 'warning' | 'severe' | 'brand' | 'important' | 'expanded'> = {
+  stable: 'informative',
+  beta: 'warning',
+  alpha: 'severe',
+  rc: 'important',
+  lts: 'brand',
+  nightly: 'expanded',
+};
+
+export function ChannelTag({ channel }: { channel?: string }) {
+  const c = channel || 'stable';
+  return (
+    <Tag appearance="outline" color={CHANNEL_COLORS[c] ?? 'informative'} size="small">
+      {CHANNEL_LABELS[c] ?? c}
+    </Tag>
+  );
+}
+
+export function fmtDate(iso?: string): string {
+  if (!iso) return '';
+  const d = new Date(iso.length === 10 ? `${iso}T12:00:00` : iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function loginReturnUrl(): string {
+  return `/login?next=${encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)}`;
+}
+
+export function ghLoginUrl(): string {
+  const next = encodeURIComponent(window.location.pathname + window.location.search);
+  return `/gh/login?next=${next}`;
+}
+
+/** 顶栏身份入口 */
+export function GhUserChip({ session }: { session: Session | null }) {
+  if (session?.user) {
+    const u = session.user;
+    return (
+      <a className="gh-chip" href={`https://github.com/${u.login}`} target="_blank" rel="noreferrer">
+        <Avatar size={24} image={{ src: u.avatar }} name={u.login} />
+        <span>{u.login}</span>
+        <Button
+          appearance="subtle" size="small" className="linklink"
+          onClick={async (e) => { e.preventDefault(); await fetch('/gh/logout', { method: 'POST', credentials: 'same-origin' }); location.reload(); }}
+        >
+          退出
+        </Button>
+      </a>
+    );
   }
+  return (
+    <Tooltip relationship="description" content="访客 OAuth 登录（评论署名）">
+      <Button appearance="subtle" size="small" icon={<ArrowExportRegular />} as="a" href={`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`}>
+        登录
+      </Button>
+    </Tooltip>
+  );
 }
 
-async function jsh<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
-    credentials: 'same-origin',
-    headers: init?.body ? { 'content-type': 'application/json' } : undefined,
-    ...init,
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError((data as { error?: string }).error || `请求失败 (${res.status})`, res.status);
-  return data as T;
-}
-
-export const api = {
-  get: <T>(path: string) => jsh<T>(path),
-  post: <T>(path: string, body?: unknown) => jsh<T>(path, { method: 'POST', body: JSON.stringify(body ?? {}) }),
-  put: <T>(path: string, body: unknown) => jsh<T>(path, { method: 'PUT', body: JSON.stringify(body) }),
-  patch: <T>(path: string, body: unknown) => jsh<T>(path, { method: 'PATCH', body: JSON.stringify(body) }),
-  del: <T>(path: string) => jsh<T>(path, { method: 'DELETE' }),
-};
-
-export type Session = {
-  admin: boolean;
-  user: { id: string; login: string; name: string; avatar: string; provider?: string } | null;
-  oauth_enabled: boolean;
-  oauth_name: string;
-  github_enabled?: boolean;
-};
-
-export function useApi<T>(path: string | null) {
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState<string>('');
-  const [loading, setLoading] = useState(Boolean(path));
-  const reload = useCallback(() => {
-    if (!path) return;
-    setLoading(true);
-    api
-      .get<T>(path)
-      .then((d) => {
-        setData(d);
-        setError('');
-      })
-      .catch((e: ApiError) => setError(e.message))
-      .finally(() => setLoading(false));
-  }, [path]);
-  useEffect(() => reload(), [reload]);
-  return { data, error, loading, reload, setData };
-}
-
-/** 简易路由：监听 pathname 变化 */
-export function useRoute(): [string[], (to: string, replace?: boolean) => void] {
-  const parse = () => window.location.pathname.split('/').filter(Boolean);
-  const [segs, setSegs] = useState<string[]>(parse);
-  useEffect(() => {
-    const fn = () => setSegs(parse());
-    window.addEventListener('popstate', fn);
-    return () => window.removeEventListener('popstate', fn);
-  }, []);
-  const navRef = useRef(false);
-  const nav = useCallback((to: string, replace = false) => {
-    if (replace ? window.location.pathname === to : false) return;
-    window.history[replace ? 'replaceState' : 'pushState']({}, '', to);
-    setSegs(parse());
-    navRef.current = true;
-    window.scrollTo({ top: 0 });
-  }, []);
-  return [segs, nav];
+export function ProjectAvatar({ name, color, size = 52 }: { name: string; color?: string; size?: number }) {
+  return (
+    <div className="icon" style={{ background: color || '#0f6cbd', width: size, height: size, fontSize: size * 0.42 }}>
+      {(name || '?').trim().charAt(0).toUpperCase()}
+    </div>
+  );
 }
