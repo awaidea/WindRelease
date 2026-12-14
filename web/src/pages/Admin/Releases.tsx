@@ -1,4 +1,4 @@
-// 后台 · 版本发行面板（含资产/资源链接管理，支持历史版本编辑）
+// 后台 · 版本发行面板（资产/资源链接 + 发行者 + 自定义项，支持历史版本编辑）
 import { useEffect, useMemo, useState } from 'react';
 import {
   Badge, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle,
@@ -10,9 +10,11 @@ import { ChannelTag, fmtDate } from '../../common';
 import type { AdminProject } from './Projects';
 
 type Asset = { label: string; url: string; note: string };
+type Meta = { label: string; value: string };
 type RelRow = {
   id: string; version: string; title: string; channel: string; notes: string;
-  published_at: string; hidden: number; asset_count: number; created_at: string;
+  published_at: string; author: string; author_email: string; meta: string;
+  hidden: number; asset_count: number; created_at: string;
 };
 
 const CHANNELS = ['stable', 'beta', 'alpha', 'rc', 'lts', 'nightly'];
@@ -25,8 +27,8 @@ export function PanelReleases() {
   );
   const [editing, setEditing] = useState<RelRow | null>(null);
   const [creating, setCreating] = useState(false);
-  const [form, setForm] = useState<{ version: string; title: string; channel: string; published_at: string; notes: string; hidden: boolean; assets: Asset[] }>({
-    version: '', title: '', channel: 'stable', published_at: new Date().toISOString().slice(0, 10), notes: '', hidden: false, assets: [],
+  const [form, setForm] = useState<{ version: string; title: string; channel: string; published_at: string; notes: string; hidden: boolean; assets: Asset[]; author: string; author_email: string; meta: Meta[] }>({
+    version: '', title: '', channel: 'stable', published_at: new Date().toISOString().slice(0, 10), notes: '', hidden: false, assets: [], author: '', author_email: '', meta: [],
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -38,16 +40,23 @@ export function PanelReleases() {
     if (!slug && (pj?.projects.length ?? 0) > 0) setSlug(pj!.projects[0].id);
   }, [pj, slug]);
 
+  const blankForm = () => ({
+    version: '', title: '', channel: 'stable', published_at: new Date().toISOString().slice(0, 10),
+    notes: '', hidden: false, assets: [] as Asset[], author: '', author_email: '', meta: [] as Meta[],
+  });
   const openCreate = () => {
-    setForm({ version: '', title: '', channel: 'stable', published_at: new Date().toISOString().slice(0, 10), notes: '', hidden: false, assets: [] });
+    setForm(blankForm());
     setErr('');
     setCreating(true);
   };
   const openEdit = async (r: RelRow) => {
     const d = await api.get<{ assets: Asset[] }>(`/api/admin/releases/${r.id}/assets`);
+    let meta: Meta[] = [];
+    try { meta = JSON.parse(r.meta || '[]'); if (!Array.isArray(meta)) meta = []; } catch { meta = []; }
     setForm({
       version: r.version, title: r.title, channel: r.channel, published_at: r.published_at.slice(0, 10),
       notes: r.notes, hidden: Boolean(r.hidden), assets: d.assets ?? [],
+      author: r.author || '', author_email: r.author_email || '', meta,
     });
     setErr('');
     setEditing(r);
@@ -76,6 +85,9 @@ export function PanelReleases() {
   const setAsset = (i: number, patch: Partial<Asset>) =>
     setForm({ ...form, assets: form.assets.map((a, j) => (j === i ? { ...a, ...patch } : a)) });
   const addAsset = () => setForm({ ...form, assets: [...form.assets, { label: '', url: '', note: '' }] });
+  const setMeta = (i: number, patch: Partial<Meta>) =>
+    setForm({ ...form, meta: form.meta.map((a, j) => (j === i ? { ...a, ...patch } : a)) });
+  const addMeta = () => setForm({ ...form, meta: [...form.meta, { label: '', value: '' }] });
 
   const dialog = (
     <Dialog open={creating || !!editing} onOpenChange={(_e, d) => { if (!d.open) close(); }}>
@@ -94,6 +106,20 @@ export function PanelReleases() {
                 <Field label="发布日期" style={{ width: 170 }}><Input type="date" value={form.published_at} onChange={(_e, d) => setForm({ ...form, published_at: d.value })} /></Field>
               </div>
               <Field label="版本标题（可选）"><Input value={form.title} onChange={(_e, d) => setForm({ ...form, title: d.value })} placeholder="本次更新的一句话主题" /></Field>
+              <div className="form-row">
+                <Field label="发行者（留空=管理员）"><Input value={form.author} onChange={(_e, d) => setForm({ ...form, author: d.value })} placeholder="如 Cat / 团队名" /></Field>
+                <Field label="发行者邮箱（Gravatar 头像）"><Input value={form.author_email} onChange={(_e, d) => setForm({ ...form, author_email: d.value })} placeholder="dev@example.com" /></Field>
+              </div>
+              <Field label="自定义项（补充信息，如校验和、平台、依赖）">
+                {form.meta.map((m, i) => (
+                  <div className="meta-row" key={i} style={{ marginTop: 6 }}>
+                    <Input placeholder="名称" value={m.label} onChange={(_e, d) => setMeta(i, { label: d.value })} />
+                    <Input placeholder="内容" value={m.value} onChange={(_e, d) => setMeta(i, { value: d.value })} />
+                    <Button appearance="subtle" icon={<DeleteRegular />} onClick={() => setForm({ ...form, meta: form.meta.filter((_x, j) => j !== i) })} />
+                  </div>
+                ))}
+                <Button size="small" appearance="outline" icon={<AddRegular />} onClick={addMeta} style={{ marginTop: 8 }}>添加自定义项</Button>
+              </Field>
               <Field label={project?.require_assets ? '资产/资源链接 *（该项目要求必填）' : '资产/资源链接（可选）'}>
                 {form.assets.map((a, i) => (
                   <div className="asset-row" key={i} style={{ marginTop: 6 }}>
@@ -105,7 +131,7 @@ export function PanelReleases() {
                 ))}
                 <Button size="small" appearance="outline" icon={<AddRegular />} onClick={addAsset} style={{ marginTop: 8 }}>添加资源链接</Button>
               </Field>
-              <Field label="发行说明（支持 Markdown）">
+              <Field label="发行说明（支持 Markdown/HTML）">
                 <Textarea rows={9} value={form.notes} onChange={(_e, d) => setForm({ ...form, notes: d.value })} placeholder={'## 新增\n- …\n## 修复\n- …'} />
               </Field>
               <Switch checked={form.hidden} label="暂不公开（草稿/隐藏）" onChange={(_e, d) => setForm({ ...form, hidden: d.checked })} />

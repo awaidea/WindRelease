@@ -1,19 +1,19 @@
-// 项目页：最新/历史版本时间线、发行说明、资产链接、访客评论
+// 项目页：最新/历史版本时间线、发行说明、资产链接、发行者、自定义项、访客评论
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Spinner, TabList, Tab } from '@fluentui/react-components';
+import { Button, Spinner, TabList, Tab, Avatar } from '@fluentui/react-components';
 import { ArrowDownloadRegular, BookRegular, ClipboardRegular, CubeRegular, OpenRegular } from '@fluentui/react-icons';
 import { api, useApi, type Session } from '../api';
 import { ChannelTag, Md, ProjectAvatar, fmtDate } from '../common';
 import { Comments } from '../components';
 
-type Rel = { id: string; version: string; title: string; channel: string; published_at: string; assets: { label: string; url: string; note: string }[]; comment_count: number; notes?: string };
+type Rel = { id: string; version: string; title: string; channel: string; published_at: string; assets: { label: string; url: string; note: string }[]; comment_count: number; notes?: string; author?: string; author_email?: string; author_avatar?: string; meta?: { label: string; value: string }[] };
 type Proj = {
   id: string; name: string; tagline: string; description: string; color: string; links_label: string;
   repo: string; homepage: string; docs: string; updated_at: string;
 };
 type Detail = { release: Rel & { notes: string }; project: Proj };
 
-export function ProjectPage({ slug, releaseId, nav, session }: { slug: string; releaseId?: string; nav: (t: string, r?: boolean) => void; session: Session | null }) {
+export function ProjectPage({ slug, releaseId, nav, session }: { slug: string; releaseId?: string; nav: (t: string, r?: boolean) => void; session: Session | null; oauth?: boolean }) {
   const { data, loading, error } = useApi<{ project: Proj; releases: Rel[] }>(`/api/public/projects/${slug}`);
   const [tab, setTab] = useState<'release' | 'feedback'>('release');
   const [detail, setDetail] = useState<Record<string, Detail>>({});
@@ -90,6 +90,22 @@ export function ProjectPage({ slug, releaseId, nav, session }: { slug: string; r
                   <span className="sub">{full.title || ''}</span>
                   <span className="sub">· {fmtDate(full.published_at)}</span>
                 </div>
+                {(full.author || full.author_avatar) && (
+                  <div className="author-row">
+                    <Avatar size={24} image={{ src: full.author_avatar || undefined }} name={full.author || '?'} />
+                    <span>发行者 <b>{full.author || '—'}</b></span>
+                  </div>
+                )}
+                {(full.meta?.length ?? 0) > 0 && (
+                  <div className="meta-chips">
+                    {(full.meta ?? []).map((m, i) => (
+                      <span className="chip" key={i} title={m.value}>
+                        <b>{m.label}</b>
+                        <code>{m.value}</code>
+                      </span>
+                    ))}
+                  </div>
+                )}
                 {full.assets.length > 0 && (
                   <div className="assets">
                     {full.assets.map((a, i) => (
