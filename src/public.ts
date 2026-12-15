@@ -1,10 +1,10 @@
-// 公开 API：站点配置、项目目录、发行历史(发行者/自定义项/资产)、访客评论
+// 公开 API：站点配置(含主题/提供商)、项目目录、发行历史(发行者/自定义项/资产)、访客评论
 import { Hono } from 'hono';
 import type { Env } from './types';
 import { ghUser, isAdmin } from './auth';
 import { isUrl, newId, nowIso, str } from './util';
 import { gravatarUrl, mirrorAvatar } from './avatar';
-import { oauth, settings } from './store';
+import { providers, parseTheme, settings } from './store';
 
 export const publicRoutes = new Hono<{ Bindings: Env }>();
 
@@ -34,7 +34,7 @@ async function buildRelease(r: Record<string, unknown>, s: Record<string, string
 
 publicRoutes.get('/config', async (c) => {
   const s = await settings(c.env);
-  const oa = await oauth(c.env);
+  const list = await providers(c.env);
   return c.json({
     site: {
       site_title: s.site_title || 'WindRelease',
@@ -44,8 +44,10 @@ publicRoutes.get('/config', async (c) => {
       site_icon: s.site_icon || '',
       site_desc: s.site_desc || '',
     },
-    oauth: oa ? { enabled: true, name: oa.name } : { enabled: false, name: 'GitHub' },
-    github_enabled: Boolean(oa), // 兼容旧字段
+    theme: parseTheme(s.theme_json || ''),
+    providers: list.map((p) => ({ id: p.id, name: p.name })),
+    oauth: list.length ? { enabled: true, name: list[0].name } : { enabled: false, name: 'GitHub' },
+    github_enabled: list.length > 0, // 兼容旧字段
     admin_configured: true,
   });
 });
@@ -183,9 +185,9 @@ publicRoutes.post('/comments', async (c) => {
     `INSERT INTO comments (id, project_id, release_id, gh_id, gh_login, gh_name, gh_avatar, content, hidden, created_at)
      VALUES (?,?,?,?,?,?,?,?,0,?)`,
   )
-    .bind(id, projectId, releaseId || null, user.id, user.login, str(user.name, 80), isUrl(user.avatar) ? user.avatar : '', content, created)
+    .bind(id, projectId, releaseId || null, user.id, user.login, str(user.nickname || user.name, 80), isUrl(user.avatar) ? user.avatar : '', content, created)
     .run();
-  return c.json({ comment: { id, gh_login: user.login, gh_name: user.name, gh_avatar: user.avatar, content, created_at: created } });
+  return c.json({ comment: { id, gh_login: user.login, gh_name: user.nickname || user.name, gh_avatar: user.avatar, content, created_at: created } });
 });
 
 publicRoutes.delete('/comments/:id', async (c) => {

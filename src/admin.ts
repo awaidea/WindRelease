@@ -1,4 +1,4 @@
-// 管理 API（需管理员会话）：项目/版本(含发行者/自定义项)/资产/评论/站点配置/OAuth 凭证
+// 管理 API（需管理员会话）：项目/版本(含发行者/自定义项)/资产/评论/站点配置/OAuth 提供商/主题
 import { Hono } from 'hono';
 import type { Env } from './types';
 import { isAdmin } from './auth';
@@ -30,7 +30,7 @@ function projectBody(body: Record<string, unknown>) {
   };
 }
 
-// 自定义项：[{label,value}]，用于发行说明旁的补充信息（校验和、依赖、平台…）
+// 自定义项：[{label,value}]，补充信息（校验和、依赖、平台…）
 function metaList(v: unknown): string {
   if (!Array.isArray(v)) return '[]';
   const out = v
@@ -66,7 +66,6 @@ adminRoutes.get('/overview', async (c) => {
   });
 });
 
-// ---- 项目 ----
 adminRoutes.get('/projects', async (c) => {
   const projects = (
     await c.env.DB.prepare(
@@ -124,7 +123,6 @@ adminRoutes.delete('/projects/:id', async (c) => {
   return c.json({ ok: true });
 });
 
-// ---- 版本 ----
 function assetList(v: unknown): { label: string; url: string; note: string }[] {
   if (!Array.isArray(v)) return [];
   return v
@@ -247,7 +245,6 @@ adminRoutes.delete('/releases/:id', async (c) => {
   return c.json({ ok: true });
 });
 
-// ---- 评论管理 ----
 const commentCols = `cm.id, cm.project_id, cm.release_id, cm.gh_login, cm.gh_name, cm.gh_avatar, cm.content, cm.hidden, cm.created_at,
   p.name AS project_name, r.version AS release_version`;
 
@@ -278,22 +275,53 @@ adminRoutes.delete('/comments/:id', async (c) => {
   return c.json({ ok: true });
 });
 
-// ---- 站点配置 / 外观 / OAuth 凭证（存 D1；敏感项只写不回显明文） ----
+// ---- 站点配置 / 主题 / OAuth 提供商（存 D1；敏感项只写不回显明文） ----
 const SETTING_KEYS = [
   'site_title', 'site_tagline', 'announcement', 'footer',
   'site_icon', 'site_desc',
+  'theme_json', 'oauth_providers',
   'oauth_enabled', 'oauth_name', 'oauth_client_id', 'oauth_client_secret',
   'oauth_authorize_url', 'oauth_token_url', 'oauth_userinfo_url', 'oauth_scope',
-  'oauth_id_field', 'oauth_login_field', 'oauth_name_field', 'oauth_avatar_field',
   'gravatar_base', 'gravatar_default', 'avatar_mirror_prefix',
 ];
 const SECRET_KEYS = new Set(['oauth_client_secret', 'secret_key']);
+const MASK = '\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022';
+
+function maskProviders(raw: string): string {
+  try {
+    const arr = JSON.parse(raw || '[]');
+    if (!Array.isArray(arr)) return '[]';
+    return JSON.stringify(arr.map((p) => ({ ...p, client_secret: p.client_secret ? MASK : '' })));
+  } catch {
+    return '[]';
+  }
+}
+
+function unmaskProviders(next: string, prev: string): string {
+  try {
+    const n = JSON.parse(next || '[]');
+    const o = JSON.parse(prev || '[]');
+    if (!Array.isArray(n)) return '[]';
+    return JSON.stringify(
+      n.slice(0, 8).map((p) => {
+        if (p?.client_secret === MASK) {
+          const hit = Array.isArray(o) ? o.find((x) => x?.id === p.id) : null;
+          return { ...p, client_secret: hit?.client_secret || '' };
+        }
+        return p;
+      }),
+    );
+  } catch {
+    return '[]';
+  }
+}
 
 adminRoutes.get('/settings', async (c) => {
   const s = await settings(c.env, true);
   const out: Record<string, string> = {};
   for (const k of SETTING_KEYS) {
-    if (SECRET_KEYS.has(k)) out[k] = s[k] ? '••••••••' : '';
+    if (k === 'oauth_providers') out[k] = maskProviders(s[k] ?? '');
+    else if (SECRET_KEYS.has(k)) out[k] = s[k] ? MASK : '';
     else out[k] = s[k] ?? '';
   }
   out.oauth_client_secret_set = s.oauth_client_secret ? '1' : '';
@@ -305,8 +333,9 @@ adminRoutes.put('/settings', async (c) => {
   const cur = await settings(c.env, true);
   const stmts = SETTING_KEYS.filter((k) => typeof body[k] === 'string').map((k) => {
     let v = String(body[k]);
-    if (SECRET_KEYS.has(k) && v === '••••••••') v = cur[k] ?? '';
-    const max = k === 'oauth_client_secret' || k === 'oauth_client_id' ? 300 : k === 'site_desc' ? 300 : k === 'site_icon' ? 60000 : 500;
+    if (SECRET_KEYS.has(k) && v === MASK) v = cur[k] ?? '';
+    if (k === 'oauth_providers') v = unmaskProviders(v, cur.oauth_providers ?? '');
+    const max = k === 'theme_json' || k === 'oauth_providers' ? 30000 : k === 'oauth_client_secret' || k === 'oauth_client_id' ? 300 : k === 'site_desc' ? 300 : k === 'site_icon' ? 60000 : 500;
     return c.env.DB.prepare('INSERT INTO settings (key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(k, str(v, max));
   });
   if (stmts.length) await c.env.DB.batch(stmts);
