@@ -61,6 +61,11 @@ export function Comments({
   return (
     <section className="comments">
       <div className="sec-title">{title} <span className="muted">({comments.length})</span></div>
+      {session?.user && !session?.user.nickname && (
+        <div className="nick-tip">
+          建议先 <a href={`/login?next=${encodeURIComponent(location.pathname + location.search)}`}>设置昵称</a>，评论将以昵称展示。
+        </div>
+      )}
       {session?.user ? (
         <>
           <Textarea
@@ -78,9 +83,9 @@ export function Comments({
           </div>
         </>
       ) : (
-        <div className="cardbox" style={{ padding: 14, background: '#fff' }}>
+        <div className="cardbox" style={{ padding: 14, background: 'var(--card-bg, #fff)' }}>
           <Button appearance="primary" as="a" href={loginReturnUrl()}>
-            {session?.oauth_name || 'GitHub'} 登录后评论
+            {session?.profile?.provider || 'OAuth'} 登录后评论
           </Button>
         </div>
       )}
@@ -93,8 +98,12 @@ export function Comments({
             <Avatar size={32} image={{ src: cm.gh_avatar }} name={cm.gh_login} />
             <div className="cb">
               <div className="ch">
-                <a href={`https://github.com/${cm.gh_login}`} target="_blank" rel="noreferrer"><b>{cm.gh_login}</b></a>
-                {cm.gh_name && cm.gh_name !== cm.gh_login && <span className="muted">{cm.gh_name}</span>}
+                {session?.user?.login === cm.gh_login && session?.user?.profile_url ? (
+                  <a href={session.user.profile_url} target="_blank" rel="noreferrer"><b>{cm.gh_name || cm.gh_login}</b></a>
+                ) : (
+                  <b>{cm.gh_name || cm.gh_login}</b>
+                )}
+                {cm.gh_name && cm.gh_name !== cm.gh_login && <span className="muted">@{cm.gh_login}</span>}
                 <time>{fmtDate(cm.created_at)}</time>
                 {(session?.admin || session?.user?.login === cm.gh_login) && (
                   <Button appearance="subtle" size="small" icon={<DeleteRegular />} onClick={() => remove(cm.id)} title="删除" />

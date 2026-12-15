@@ -1,9 +1,11 @@
-// 站点骨架：安装检测、路由视图、动态图标/描述
-import { useEffect, useState } from 'react';
-import { Badge, Spinner } from '@fluentui/react-components';
+// 站点骨架：安装检测、主题应用、深浅色、吸底布局、路由视图
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { FluentProvider, Spinner } from '@fluentui/react-components';
 import { ClockRegular, HomeRegular, LockClosedRegular } from '@fluentui/react-icons';
 import { api, useApi, useRoute, type Session } from './api';
-import { GhUserChip, HtmlBlock } from './common';
+import { AccountMenu } from './account';
+import { DEFAULT_THEME, applyDomTheme, fluentTheme, injectThemeAssets, isDark, type ThemeCfg } from './theme';
+import { HtmlBlock } from './common';
 import { Home } from './pages/Home';
 import { ProjectPage } from './pages/Project';
 import { RecentPage } from './pages/Recent';
@@ -15,9 +17,10 @@ export type Route = { segs: string[]; nav: (to: string, replace?: boolean) => vo
 
 export type SiteCfg = {
   site: { site_title: string; site_tagline: string; announcement: string; footer: string; site_icon: string; site_desc: string };
+  theme?: Partial<ThemeCfg>;
+  providers?: { id: string; name: string }[];
   oauth: { enabled: boolean; name: string };
   github_enabled: boolean;
-  avatar_mirror?: string;
 };
 
 const DEFAULT_ICON =
@@ -27,11 +30,20 @@ export default function App() {
   const [segs, nav] = useRoute();
   const [session, setSession] = useState<Session | null>(null);
   const [boot, setBoot] = useState<'loading' | 'installed' | 'fresh'>('loading');
-  const { data: cfg, reload } = useApi<(SiteCfg & { site: SiteCfg['site'] }) | null>('/api/public/config');
+  const { data: cfg, reload } = useApi<SiteCfg | null>('/api/public/config');
+  const [userMode, setUserMode] = useState<string>(() => localStorage.getItem('wr_mode') || 'auto');
+
+  const theme: ThemeCfg = { ...DEFAULT_THEME, ...(cfg?.theme || {}) };
+  const prefersDark = useMemo(() => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false, []);
+  const dark = isDark(theme.mode, userMode, prefersDark);
+  const fluent = useMemo(() => fluentTheme(theme.accent, dark), [theme.accent, dark]);
+
+  const refreshSession = useCallback(() => {
+    api.get<Session>('/api/auth/session').then(setSession).catch(() => setSession(null));
+  }, []);
 
   useEffect(() => {
-    api
-      .get<{ needs_setup: boolean }>('/api/setup/status')
+    api.get<{ needs_setup: boolean }>('/api/setup/status')
       .then((s) => setBoot(s.needs_setup ? 'fresh' : 'installed'))
       .catch(() => setBoot('installed'));
   }, []);
@@ -40,13 +52,12 @@ export default function App() {
     if (boot === 'fresh' && segs[0] !== 'install') nav('/install', true);
   }, [boot]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    api.get<Session>('/api/auth/session').then(setSession).catch(() => setSession(null));
-  }, [segs.join('/'), boot]);
+  useEffect(() => refreshSession(), [refreshSession, segs.join('/'), boot]);
 
   useEffect(() => {
     if (!cfg) return;
-    document.title = cfg.site.site_title || 'WindRelease';
+    applyDomTheme(theme, dark, cfg.site.site_title || 'WindRelease');
+    injectThemeAssets(theme);
     if (cfg.site.site_desc) {
       let m = document.querySelector('meta[name="description"]');
       if (!m) {
@@ -56,49 +67,63 @@ export default function App() {
       }
       m.setAttribute('content', cfg.site.site_desc);
     }
-    let link = (document.querySelector("link[rel='icon']") as HTMLLinkElement) || document.createElement('link');
+    const link = (document.querySelector("link[rel='icon']") as HTMLLinkElement) || document.createElement('link');
     link.rel = 'icon';
     link.href = cfg.site.site_icon || DEFAULT_ICON;
     document.head.appendChild(link);
-  }, [cfg]);
+  }, [cfg, dark]);
+
+  const toggleDark = () => {
+    const next = dark ? 'light' : 'dark';
+    localStorage.setItem('wr_mode', next);
+    setUserMode(next);
+  };
 
   if (boot === 'loading') return <div className="empty"><Spinner size="medium" /></div>;
 
   let view: React.ReactNode;
   if (segs[0] === 'install') view = <InstallPage done={() => { setBoot('installed'); reload(); nav('/admin'); }} />;
-  else if (segs[0] === 'login') view = <LoginPage session={session} cfg={cfg} />;
-  else if (segs[0] === 'admin') view = <AdminPage session={session} setSession={setSession} nav={nav} />;
-  else if (segs[0] === 'project' && segs[1]) view = <ProjectPage slug={segs[1]} releaseId={segs[2]} nav={nav} session={session} oauth={cfg?.oauth?.enabled} />;
+  else if (segs[0] === 'login') view = <LoginPage cfg={cfg} session={session} refresh={() => { refreshSession(); reload(); }} nav={nav} />;
+  else if (segs[0] === 'admin') {
+    view = session === null
+      ? <div className="empty"><Spinner size="medium" /></div>
+      : session.admin
+        ? <AdminPage session={session} setSession={setSession} />
+        : <LoginPage cfg={cfg} session={session} refresh={() => { refreshSession(); reload(); }} nav={nav} forceAdmin tab="admin" />;
+  } else if (segs[0] === 'project' && segs[1]) view = <ProjectPage slug={segs[1]} releaseId={segs[2]} nav={nav} session={session} />;
   else if (segs[0] === 'releases') view = <RecentPage nav={nav} />;
   else view = <Home nav={nav} cfg={cfg} />;
 
   const link = (to: string, label: string, icon: React.ReactNode, match: boolean) => (
-    <a href={to} className={match ? 'active' : ''} onClick={(e) => { e.preventDefault(); nav(to); }}>{icon} {label}</a>
+    <a href={to} title={label} className={match ? 'active' : ''} onClick={(e) => { e.preventDefault(); nav(to); }}>
+      {icon} <span className="hide-when-narrow">{label}</span>
+    </a>
   );
 
   return (
-    <>
-      <header className="topbar">
-        <div className="wrap topbar-in">
-          <a className="logo" href="/" onClick={(e) => { e.preventDefault(); nav('/'); }}>
-            <img className="logo-img" src={cfg?.site?.site_icon || DEFAULT_ICON} alt="" />
-            <span>{cfg?.site?.site_title || 'WindRelease'}</span>
-          </a>
-          <nav className="nav">
-            {link('/', '发行目录', <HomeRegular />, segs.length === 0)}
-            {link('/releases', '最近更新', <ClockRegular />, segs[0] === 'releases')}
-            {link('/admin', '管理后台', <LockClosedRegular />, segs[0] === 'admin')}
-          </nav>
-          <div className="topbar-right">
-            {session?.admin && <Badge appearance="outline" color="brand">管理员</Badge>}
-            <GhUserChip session={session} />
+    <FluentProvider theme={fluent} dir="ltr" className="page-provider">
+      <div className="page">
+        <header className="topbar">
+          <div className="wrap topbar-in">
+            <a className="logo" href="/" onClick={(e) => { e.preventDefault(); nav('/'); }}>
+              <img className="logo-img" src={cfg?.site?.site_icon || DEFAULT_ICON} alt="" />
+              <span>{cfg?.site?.site_title || 'WindRelease'}</span>
+            </a>
+            <nav className="nav">
+              {link('/', '发行目录', <HomeRegular />, segs.length === 0)}
+              {link('/releases', '最近更新', <ClockRegular />, segs[0] === 'releases')}
+              {link('/admin', '管理后台', <LockClosedRegular />, segs[0] === 'admin')}
+            </nav>
+            <div className="topbar-right">
+              <AccountMenu session={session} onUpdated={() => { refreshSession(); reload(); }} dark={dark} onToggleDark={toggleDark} nav={nav} />
+            </div>
           </div>
-        </div>
-      </header>
-      <main className="wrap">{view}</main>
-      <footer className="footer">
-        <div className="wrap"><HtmlBlock source={cfg?.site?.footer || ''} /></div>
-      </footer>
-    </>
+        </header>
+        <main className="wrap grow">{view}</main>
+        <footer className="footer">
+          <div className="wrap"><HtmlBlock source={cfg?.site?.footer || ''} /></div>
+        </footer>
+      </div>
+    </FluentProvider>
   );
 }

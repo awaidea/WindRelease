@@ -30,9 +30,13 @@ export const api = {
 
 export type Session = {
   admin: boolean;
-  user: { id: string; login: string; name: string; avatar: string; provider?: string } | null;
-  oauth_enabled: boolean;
-  oauth_name: string;
+  admin_email?: string;
+  user: { id: string; login: string; name: string; avatar: string; provider?: string; profile_url?: string; nickname?: string } | null;
+  nick?: string;
+  providers?: { id: string; name: string }[];
+  profile?: { kind: 'admin' | 'user'; name: string; avatar: string; provider?: string; login?: string; profile_url?: string; nickname?: string } | null;
+  oauth_enabled?: boolean;
+  oauth_name?: string;
   github_enabled?: boolean;
 };
 
