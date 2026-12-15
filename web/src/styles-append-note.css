@@ -1,7 +1,0 @@
-/* 见上一版本——本段仅追加 Logo 样式；完整版包含此前所有区块 */
-.logo-wide { height: 30px; max-width: 240px; object-fit: contain; }
-.brand-wrap { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.brand-logo { max-height: 58px; max-width: 250px; object-fit: contain; }
-.brand-square { width: 46px; height: 46px; border-radius: 13px; object-fit: cover; background: rgba(255, 255, 255, 0.14); }
-.login-head .brand-wrap b, .lgx-banner .brand-wrap b { font-size: 17px; }
-@media (max-width: 820px) { .logo-wide { height: 26px; max-width: 160px; } }

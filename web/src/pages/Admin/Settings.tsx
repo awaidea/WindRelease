@@ -1,4 +1,4 @@
-// 后台 · 站点配置：基础 / HTML 文案 / 主题系统(导入导出) / OAuth 多提供商 / 头像源 / 改密
+// 后台 · 站点配置：基础（全站 Logo）/ HTML 文案 / 主题系统(导入导出) / OAuth 多提供商 / 头像源 / 改密
 import { useEffect, useState } from 'react';
 import {
   Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle,
@@ -112,7 +112,8 @@ export function PanelSettings() {
         <div className="form-grid">
           {inp('site_title', '站点名称')}
           {inp('site_desc', '站点描述（SEO）')}
-          {inp('site_icon', '站点图标 URL（支持 data:URI）')}
+          {inp('site_icon', '方形站点图标 URL（favicon/品牌位，支持 data:URI）')}
+          {inp('site_logo', '横版 Logo（全站：顶栏+登录页+安装页，留空=方形图标）', 'https://…/logo.svg')}
           <Field label="首页标语"><Textarea rows={2} value={form.site_tagline ?? ''} onChange={(_e, d) => setForm({ ...form, site_tagline: d.value })} /></Field>
           <Field label="首页公告（支持 HTML）"><Textarea rows={2} value={form.announcement ?? ''} onChange={(_e, d) => setForm({ ...form, announcement: d.value })} /></Field>
           <Field label="页脚（支持 HTML）"><Textarea rows={2} value={form.footer ?? ''} onChange={(_e, d) => setForm({ ...form, footer: d.value })} /></Field>

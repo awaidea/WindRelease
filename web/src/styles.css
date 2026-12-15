@@ -245,3 +245,11 @@ html[data-wr-theme='dark'] .lgx-err { background: #2b1719; border-color: #59272a
 
 .prov-row { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: 13.5px; }
 .prov-row b { min-width: 90px; }
+
+/* ===== 全站 Logo ===== */
+.logo-wide { height: 30px; max-width: 240px; object-fit: contain; }
+.brand-wrap { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand-logo { max-height: 58px; max-width: 250px; object-fit: contain; }
+.brand-square { width: 46px; height: 46px; border-radius: 13px; object-fit: cover; background: rgba(255, 255, 255, 0.14); }
+.login-head .brand-wrap b, .lgx-banner .brand-wrap b { font-size: 17px; }
+@media (max-width: 820px) { .logo-wide { height: 26px; max-width: 160px; } }
