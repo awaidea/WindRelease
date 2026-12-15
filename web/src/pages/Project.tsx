@@ -13,7 +13,7 @@ type Proj = {
 };
 type Detail = { release: Rel & { notes: string }; project: Proj };
 
-export function ProjectPage({ slug, releaseId, nav, session }: { slug: string; releaseId?: string; nav: (t: string, r?: boolean) => void; session: Session | null; oauth?: boolean }) {
+export function ProjectPage({ slug, releaseId, nav, session }: { slug: string; releaseId?: string; nav: (t: string, r?: boolean) => void; session: Session | null }) {
   const { data, loading, error } = useApi<{ project: Proj; releases: Rel[] }>(`/api/public/projects/${slug}`);
   const [tab, setTab] = useState<'release' | 'feedback'>('release');
   const [detail, setDetail] = useState<Record<string, Detail>>({});
@@ -66,12 +66,13 @@ export function ProjectPage({ slug, releaseId, nav, session }: { slug: string; r
         <div className="proj-grid">
           <aside className="cardbox">
             <div className="sec-title" style={{ marginTop: 8 }}>更新历史 <span className="muted">({releases.length})</span></div>
-            <div className="timeline">
+            <div className="vtl">
               {releases.map((r, i) => (
-                <div key={r.id} className={`tl-item${r.id === curId ? ' sel' : ''}`} onClick={() => nav(`/project/${slug}/${r.id}`)}>
+                <div key={r.id} className={`vtl-item${r.id === curId ? ' sel' : ''}`} onClick={() => nav(`/project/${slug}/${r.id}`)}>
                   <span className="ver">{r.version}</span>
                   <ChannelTag channel={r.channel} />
-                  {i === 0 && <span className="vchip" style={{ background: '#e8f7ee', color: '#0e7a0b' }}>最新</span>}
+                  {i === 0 && <span className="vchip" style={{ background: 'color-mix(in srgb, #22c55e 16%, transparent)', color: '#15803d' }}>最新</span>}
+                  <span className="ttl">{r.title || ''}</span>
                   <span className="dt">{fmtDate(r.published_at)}</span>
                 </div>
               ))}
@@ -110,7 +111,7 @@ export function ProjectPage({ slug, releaseId, nav, session }: { slug: string; r
                   <div className="assets">
                     {full.assets.map((a, i) => (
                       <a className="asset" key={i} href={a.url} target="_blank" rel="noreferrer">
-                        <ArrowDownloadRegular style={{ fontSize: 20, color: '#0f6cbd' }} />
+                        <ArrowDownloadRegular style={{ fontSize: 20, color: 'var(--brand)' }} />
                         <span style={{ minWidth: 0 }}>
                           <div className="al">{a.label}</div>
                           {a.note ? <div className="au">{a.note}</div> : (

@@ -1,9 +1,9 @@
-// 管理后台壳：登录 + 侧栏导航
+// 管理后台壳：侧栏导航（登录入口已统一到 /login）
 import { useState } from 'react';
-import { Button, Field, Input, Spinner } from '@fluentui/react-components';
+import { Button, Spinner } from '@fluentui/react-components';
 import {
   AppsListRegular, HomeRegular, HistoryRegular,
-  PersonRegular, SettingsRegular, CommentMultipleRegular, SignOutRegular,
+  SettingsRegular, CommentMultipleRegular, SignOutRegular,
 } from '@fluentui/react-icons';
 import { api, type Session } from '../../api';
 import { PanelProjects } from './Projects';
@@ -13,43 +13,6 @@ import { PanelSettings } from './Settings';
 import { Overview } from './Overview';
 
 const NAV_ITEM = 'adminnav-item';
-
-function Login({ onSuccess }: { onSuccess: () => void }) {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  const submit = async () => {
-    setBusy(true);
-    setErr('');
-    try {
-      await api.post('/api/auth/admin/login', { email, password });
-      onSuccess();
-    } catch (e) {
-      setErr((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="login-card">
-      <div className="login-head">
-        <span className="logo-mark" style={{ width: 34, height: 34 }}>W</span>
-        <h2 style={{ margin: 0 }}>管理后台</h2>
-      </div>
-      <Field label="管理员邮箱">
-        <Input value={email} onChange={(_e, d) => setEmail(d.value)} placeholder="admin@example.com" />
-      </Field>
-      <Field label="密码">
-        <Input type="password" value={password} onChange={(_e, d) => setPassword(d.value)} />
-      </Field>
-      {err && <div style={{ color: '#a4262c', fontSize: 13, marginBottom: 8 }}>{err}</div>}
-      <Button appearance="primary" style={{ width: '100%' }} onClick={submit} disabled={busy || !email || !password} icon={busy ? <Spinner size="tiny" /> : <PersonRegular />}>
-        登录
-      </Button>
-    </div>
-  );
-}
 
 const TABS = [
   { id: 'overview', label: '概览', icon: <HomeRegular /> },
@@ -62,26 +25,18 @@ const TABS = [
 export function AdminPage({ session, setSession }: { session: Session | null; setSession: (s: Session | null) => void; nav?: (t: string) => void }) {
   const [tab, setTab] = useState('overview');
   if (session === null) return <div className="empty"><Spinner size="medium" label="加载中…" /></div>;
-  if (!session.admin) {
-    return (
-      <Login
-        onSuccess={async () => {
-          setSession(await api.get<Session>('/api/auth/session'));
-        }}
-      />
-    );
-  }
+  if (!session.admin) return <div className="empty">请从统一登录入口登录管理员</div>;
   return (
     <div className="admin-layout">
       <nav className="admin-nav">
         {TABS.map((t) => (
-          <button key={t.id} className={`${NAV_ITEM}${tab === t.id ? ' cur' : ''}`} onClick={() => setTab(t.id)}>
-            {t.icon} {t.label}
+          <button key={t.id} className={`${NAV_ITEM}${tab === t.id ? ' cur' : ''}`} onClick={() => setTab(t.id)} title={t.label}>
+            {t.icon} <span className="hide-when-narrow">{t.label}</span>
           </button>
         ))}
         <div style={{ flex: 1 }} />
         <button className={NAV_ITEM} onClick={async () => { await api.post('/api/auth/admin/logout'); setSession(await api.get<Session>('/api/auth/session')); }}>
-          <SignOutRegular /> 退出登录
+          <SignOutRegular /> <span className="hide-when-narrow">退出登录</span>
         </button>
       </nav>
       <section>
