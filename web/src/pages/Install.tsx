@@ -2,8 +2,10 @@
 import { useState } from 'react';
 import { Button, Divider, Field, Input, Spinner } from '@fluentui/react-components';
 import { api } from '../api';
+import { SiteBrand } from '../common';
+import type { SiteCfg } from '../App';
 
-export function InstallPage({ done }: { done: () => void }) {
+export function InstallPage({ done, cfg }: { done: () => void; cfg?: SiteCfg | null }) {
   const [f, setF] = useState({
     site_title: 'WindRelease',
     site_desc: '',
@@ -52,8 +54,8 @@ export function InstallPage({ done }: { done: () => void }) {
   return (
     <div className="login-card wide">
       <div className="login-head">
-        <span className="logo-mark">W</span>
-        <h2>安装 WindRelease</h2>
+        <SiteBrand site={{ site_title: 'WindRelease', ...(cfg?.site || {}) }} />
+        <h2>安装向导</h2>
       </div>
       <Field label="站点名称"><Input value={f.site_title} onChange={(_e, d) => setF({ ...f, site_title: d.value })} /></Field>
       <Field label="站点描述（用于 SEO 描述）"><Input value={f.site_desc} onChange={(_e, d) => setF({ ...f, site_desc: d.value })} /></Field>

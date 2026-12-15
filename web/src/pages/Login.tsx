@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button, Divider, Field, Input, Spinner, Tab, TabList } from '@fluentui/react-components';
 import { ArrowEnterRegular, ArrowRightRegular, LockClosedRegular, PeopleRegular } from '@fluentui/react-icons';
 import { api, type Session } from '../api';
+import { SiteBrand } from '../common';
 import type { SiteCfg } from '../App';
 
 type Props = {
@@ -45,7 +46,6 @@ export function LoginPage({ cfg, session, refresh, nav, forceAdmin, tab }: Props
     }
   }, [session]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const title = cfg?.site?.site_title || 'WindRelease';
   const isAdminLogged = Boolean(session?.admin);
   const userNeedNick = Boolean(session?.user && !session?.user?.nickname);
 
@@ -84,7 +84,7 @@ export function LoginPage({ cfg, session, refresh, nav, forceAdmin, tab }: Props
   if (isAdminLogged) {
     return (
       <div className="lgx-card">
-        <div className="lgx-banner"><span className="logo-mark">W</span><b>{title}</b></div>
+        <div className="lgx-banner"><SiteBrand site={cfg?.site} /></div>
         <div className="lgx-body center-col">
           <h2>管理员已登录</h2>
           <Button appearance="primary" size="large" icon={<ArrowEnterRegular />} onClick={() => nav('/admin')}>进入管理后台</Button>
@@ -97,7 +97,7 @@ export function LoginPage({ cfg, session, refresh, nav, forceAdmin, tab }: Props
   if (userNeedNick) {
     return (
       <div className="lgx-card">
-        <div className="lgx-banner"><span className="logo-mark">W</span><b>{title}</b></div>
+        <div className="lgx-banner"><SiteBrand site={cfg?.site} /></div>
         <div className="lgx-body center-col">
           <h2>设置昵称</h2>
           <p className="muted">以 {session?.profile?.provider} 账户 {session?.user?.login} 登录成功，给自己起个展示昵称（之后可随时修改）。</p>
@@ -115,8 +115,7 @@ export function LoginPage({ cfg, session, refresh, nav, forceAdmin, tab }: Props
   return (
     <div className="lgx-card">
       <div className="lgx-banner">
-        <span className="logo-mark">W</span>
-        <b>{title}</b>
+        <SiteBrand site={cfg?.site} />
         <p>{cfg?.site?.site_tagline || '项目发行目录与发行说明'}</p>
       </div>
       <div className="lgx-body">
