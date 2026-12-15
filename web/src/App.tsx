@@ -16,7 +16,7 @@ import { InstallPage } from './pages/Install';
 export type Route = { segs: string[]; nav: (to: string, replace?: boolean) => void };
 
 export type SiteCfg = {
-  site: { site_title: string; site_tagline: string; announcement: string; footer: string; site_icon: string; site_desc: string };
+  site: { site_title: string; site_tagline: string; announcement: string; footer: string; site_icon: string; site_desc: string; site_logo?: string };
   theme?: Partial<ThemeCfg>;
   providers?: { id: string; name: string }[];
   oauth: { enabled: boolean; name: string };
@@ -82,7 +82,7 @@ export default function App() {
   if (boot === 'loading') return <div className="empty"><Spinner size="medium" /></div>;
 
   let view: React.ReactNode;
-  if (segs[0] === 'install') view = <InstallPage done={() => { setBoot('installed'); reload(); nav('/admin'); }} />;
+  if (segs[0] === 'install') view = <InstallPage cfg={cfg} done={() => { setBoot('installed'); reload(); nav('/admin'); }} />;
   else if (segs[0] === 'login') view = <LoginPage cfg={cfg} session={session} refresh={() => { refreshSession(); reload(); }} nav={nav} />;
   else if (segs[0] === 'admin') {
     view = session === null
@@ -106,8 +106,14 @@ export default function App() {
         <header className="topbar">
           <div className="wrap topbar-in">
             <a className="logo" href="/" onClick={(e) => { e.preventDefault(); nav('/'); }}>
-              <img className="logo-img" src={cfg?.site?.site_icon || DEFAULT_ICON} alt="" />
-              <span>{cfg?.site?.site_title || 'WindRelease'}</span>
+              {cfg?.site?.site_logo ? (
+                <img className="logo-wide" src={cfg.site.site_logo} alt={cfg?.site?.site_title || 'WindRelease'} />
+              ) : (
+                <>
+                  <img className="logo-img" src={cfg?.site?.site_icon || DEFAULT_ICON} alt="" />
+                  <span>{cfg?.site?.site_title || 'WindRelease'}</span>
+                </>
+              )}
             </a>
             <nav className="nav">
               {link('/', '发行目录', <HomeRegular />, segs.length === 0)}

@@ -42,12 +42,13 @@ publicRoutes.get('/config', async (c) => {
       announcement: s.announcement || '',
       footer: s.footer || '',
       site_icon: s.site_icon || '',
+      site_logo: s.site_logo || '',
       site_desc: s.site_desc || '',
     },
     theme: parseTheme(s.theme_json || ''),
     providers: list.map((p) => ({ id: p.id, name: p.name })),
     oauth: list.length ? { enabled: true, name: list[0].name } : { enabled: false, name: 'GitHub' },
-    github_enabled: list.length > 0, // 兼容旧字段
+    github_enabled: list.length > 0,
     admin_configured: true,
   });
 });

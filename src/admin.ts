@@ -30,7 +30,6 @@ function projectBody(body: Record<string, unknown>) {
   };
 }
 
-// 自定义项：[{label,value}]，补充信息（校验和、依赖、平台…）
 function metaList(v: unknown): string {
   if (!Array.isArray(v)) return '[]';
   const out = v
@@ -278,7 +277,7 @@ adminRoutes.delete('/comments/:id', async (c) => {
 // ---- 站点配置 / 主题 / OAuth 提供商（存 D1；敏感项只写不回显明文） ----
 const SETTING_KEYS = [
   'site_title', 'site_tagline', 'announcement', 'footer',
-  'site_icon', 'site_desc',
+  'site_icon', 'site_logo', 'site_desc',
   'theme_json', 'oauth_providers',
   'oauth_enabled', 'oauth_name', 'oauth_client_id', 'oauth_client_secret',
   'oauth_authorize_url', 'oauth_token_url', 'oauth_userinfo_url', 'oauth_scope',
@@ -335,7 +334,7 @@ adminRoutes.put('/settings', async (c) => {
     let v = String(body[k]);
     if (SECRET_KEYS.has(k) && v === MASK) v = cur[k] ?? '';
     if (k === 'oauth_providers') v = unmaskProviders(v, cur.oauth_providers ?? '');
-    const max = k === 'theme_json' || k === 'oauth_providers' ? 30000 : k === 'oauth_client_secret' || k === 'oauth_client_id' ? 300 : k === 'site_desc' ? 300 : k === 'site_icon' ? 60000 : 500;
+    const max = k === 'theme_json' || k === 'oauth_providers' ? 30000 : k === 'oauth_client_secret' || k === 'oauth_client_id' ? 300 : k === 'site_desc' ? 300 : k === 'site_icon' || k === 'site_logo' ? 60000 : 500;
     return c.env.DB.prepare('INSERT INTO settings (key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(k, str(v, max));
   });
   if (stmts.length) await c.env.DB.batch(stmts);
