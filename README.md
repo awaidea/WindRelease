@@ -37,6 +37,17 @@
 ### 站点配置
 站点名称、首页标语、公告条、页脚文案存于 D1 `settings` 表（key/value），后台「站点配置」面板即改即生效，无需重新部署。
 
+## 本轮新增（主题 / 统一登录 / 多提供商）
+
+- **主题系统（可导入/导出 JSON）**：后台「站点配置 · 主题系统」支持主题色、默认明暗（跟随系统/浅/深）、首页卡片风格（柔和/描边/投影/扁平）、卡片背景、首页横幅背景、全站背景（颜色或图片 URL）、全站字体 + 字体 CSS(@import)、自定义 CSS、自定义 JS。一键「导出主题 JSON」/「导入主题 JSON」，可直接分享整套外观。
+- **深浅色切换**：任意登录身份可通过右上角头像菜单切换，偏好写入 `localStorage`，与站点默认模式叠加。
+- **统一登录入口 `/login`**：访客 OAuth 与管理员邮箱密码（仅限管理员）合并为同一页面（Tab：访客登录 / 管理员）；管理后台未登录时自动呈现该入口的管理员 Tab。
+- **多 OAuth2 提供商**：后台可增删改最多 8 个提供商（GitHub/Gitea/GitLab 自建等），每个独立配置端点、scope、profile 模板与 userinfo 字段映射；登录页逐一列出；旧单 `oauth_*` 配置自动并入。
+- **昵称体系**：所有登录身份（含管理员）登录后引导设置昵称（可随时在头像菜单修改）；评论展示优先昵称；管理员昵称存 `settings.admin_nickname`，访客昵称写入签名 Cookie。
+- **右上角头像区**：登录用户（含管理员）在顶栏原登录文字处显示头像（管理员 Gravatar，访客 OAuth 头像，支持镜像前缀），点开菜单：改昵称 / 切换深浅色 / 进入管理后台（管理员）/ 退出登录。
+- **更新时间线**：项目页侧栏与 `/releases` 页改成垂直时间线（轴线 + 节点圆点 + 选中态）。
+- **响应式与吸底**：窄屏（≤820px）顶栏导航与后台侧栏自动收起文字只留图标；页脚始终吸底（页面 flex 撑满视口高度）。
+
 ## 安装与初始化（安装向导）
 
 后台管理员不再依赖环境变量：首次访问站点会自动跳转到 **`/install` 安装向导**，一次完成：
@@ -48,16 +59,6 @@
 5. 生成随机 `secret_key` 作为会话签名密钥并存入 D1（环境变量 `SESSION_SECRET` 存在时优先）。
 
 安装完成后 `installed=1`，安装接口即封闭（`/api/setup/install` 返回 403），重置需手动清空 D1 中 `admin_accounts`。
-
-## 功能更新说明
-
-- **访客登录页 `/login`**：评论/反馈的 GitHub OAuth 入口统一在登录页完成（顶栏「登录」按钮进入，携带 next 回跳原页面）。
-- **OAuth2 凭证入口 + 自定义提供商**：后台「站点配置」可填 Client ID/Secret、启用开关、提供商名称，以及自定义 Authorize/Token/Userinfo 端点与返回字段映射（id / login / name / avatar 字段名均可改），适配 GitHub、Gitea、GitLab 等任意标准 OAuth2。
-- **站点图标 / 描述**：`site_icon`（URL 或 data:URI，即时替换 favicon 与顶栏 logo）、`site_desc`（meta description 与页面标题）。
-- **HTML 字段**：首页公告（announcement）与页脚（footer）支持直接书写 HTML；发行说明本来就是 Markdown（内嵌 HTML 透传）。
-- **自定义项**：每个版本可添加任意条「名称 + 内容」的自定义项（校验和、平台、依赖等），前台以信息条呈现。
-- **发行者 / 评论者头像**：版本可填写发行者名称与邮箱，前台显示 Gravatar 头像（MD5 散列在服务端完成）；后台可配置 **Gravatar 镜像源**（`gravatar_base`，如国内可达反代）、默认头像样式（`gravatar_default`），以及外部头像代理前缀（`avatar_mirror_prefix`，兼容无法直连 GitHub avatars 的网络）。
-- **修改管理员密码**：后台「站点配置」底部，凭当前密码更新。
 
 ## 开发与部署
 
@@ -77,15 +78,15 @@ npx wrangler deploy           # 部署并通过自定义域 105072.xyz 上线
 | --- | --- |
 | `SESSION_SECRET` | 存在时优先于安装向导生成的会话签名密钥 |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | 旧部署兼容：D1 管理员不存在时仍可用其登录 |
-| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | 旧部署兼容：等效代替后台填写的 OAuth 凭证 |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | 旧部署兼容：自动并入为名为 GitHub 的提供商 |
 
-推荐做法：使用安装向导 + 后台站点配置管理凭证；旧的 `wrangler secret put` 方式不再必需。GitHub OAuth App 回调地址：`https://105072.xyz/gh/callback`。
+GitHub OAuth App 回调地址：`https://105072.xyz/gh/callback`（多提供商时每个提供商都使用同一回调路径，`?p=<id>` 自动透传）。
 
 ## 目录结构
 
 ```
-src/            Hono worker（API：setup / admin / public / auth / OAuth2）
-web/            React SPA（Fluent UI：发行目录、项目页、登录页、安装向导、管理后台）
-migrations/     D1 schema（settings / admin_accounts / projects / releases / release_assets / comments）
+src/            Hono worker（setup / admin / public / auth / 多 OAuth2 / 主题）
+web/            React SPA（Fluent UI：发行目录、时间线、统一登录、安装向导、后台含主题工作室）
+migrations/     D1 schema
 wrangler.toml   D1 绑定、静态资源、run_worker_first、自定义域路由
 ```
